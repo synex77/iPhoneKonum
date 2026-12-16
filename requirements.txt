@@ -1,0 +1,7 @@
+pymobiledevice3==11.69.1
+pywebview==6.2.1
+# Linux'ta pencere icin Qt gerekir (Windows'ta Edge WebView2 kullanilir)
+PyQt6==6.12.1; sys_platform == "linux"
+PyQt6-WebEngine==6.140.1; sys_platform == "linux"
+qtpy; sys_platform == "linux"
+pyinstaller; sys_platform == "win32"
