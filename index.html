@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>iPhone Konum</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/leaflet.css">
+<style>
+  :root {
+    --bg:#0f1116; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a; --text:#eceef3; --dim:#8f96a6;
+    --acc:#4f8cff; --acc2:#7b5cff; --ok:#2fbf71; --bad:#ef5350; --gold:#f5b942;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:14px/1.45 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  button, input, select { font:inherit; color:var(--text); }
+  input, select { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:9px 11px; outline:none; transition:border-color .15s; }
+  input:focus, select:focus { border-color:var(--acc); }
+  button { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:9px 12px; cursor:pointer; transition:filter .15s, transform .05s; }
+  button:hover { filter:brightness(1.15); }
+  button:active { transform:translateY(1px); }
+  button:disabled { opacity:.5; cursor:default; filter:none; }
+  .primary { background:linear-gradient(135deg, var(--acc), var(--acc2)); border:0; color:#fff; font-weight:600; }
+  .ghost { background:transparent; }
+  .danger { color:var(--bad); }
+  .badge { display:inline-block; padding:2px 8px; border-radius:99px; font-size:11px; font-weight:700; letter-spacing:.04em; }
+  .badge.pro { background:linear-gradient(135deg, #f5b942, #f08a24); color:#1a1200; }
+  .badge.free { background:#2a2f3a; color:var(--dim); }
+  .badge.admin { background:#3a2350; color:#d6b4ff; }
+  [hidden] { display:none !important; }
+
+  /* --- giris ekrani --- */
+  #auth { height:100%; display:grid; grid-template-columns:1.1fr 1fr; }
+  .hero { position:relative; overflow:hidden; padding:56px; display:flex; flex-direction:column; justify-content:space-between;
+          background:radial-gradient(1200px 600px at 10% 10%, #2a3c78 0%, transparent 60%), radial-gradient(900px 500px at 90% 90%, #43277a 0%, transparent 55%), #10131b; }
+  .hero h1 { font-size:44px; line-height:1.1; margin:0 0 16px; letter-spacing:-.02em; }
+  .hero p { color:#b9c0d0; font-size:16px; max-width:460px; margin:0; }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; }
+  .logo .pin { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; background:linear-gradient(135deg, var(--acc), var(--acc2)); }
+  .features { display:grid; grid-template-columns:1fr 1fr; gap:14px; max-width:520px; }
+  .feature { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:14px; }
+  .feature b { display:block; margin-bottom:2px; }
+  .feature span { color:var(--dim); font-size:13px; }
+  .pulse { position:absolute; right:12%; top:30%; width:16px; height:16px; border-radius:50%; background:var(--acc); box-shadow:0 0 0 0 rgba(79,140,255,.6); animation:pulse 2s infinite; }
+  @keyframes pulse { to { box-shadow:0 0 0 40px rgba(79,140,255,0); } }
+  .formwrap { display:grid; place-items:center; padding:40px; background:var(--panel); }
+  .card { width:100%; max-width:360px; }
+  .card h2 { margin:0 0 4px; font-size:24px; }
+  .card .sub { color:var(--dim); margin:0 0 22px; }
+  .field { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+  .field label { font-size:12px; color:var(--dim); }
+  .card .primary { width:100%; padding:11px; margin-top:6px; }
+  .switch { margin-top:16px; text-align:center; color:var(--dim); }
+  .switch a { color:var(--acc); cursor:pointer; }
+  .msg { min-height:20px; margin-top:10px; font-size:13px; }
+  .msg.ok { color:var(--ok); } .msg.bad { color:var(--bad); }
+
+  /* --- uygulama --- */
+  #app { height:100%; display:flex; }
+  aside { width:350px; background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .topbar { display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-bottom:1px solid var(--line); }
+  .user { display:flex; align-items:center; gap:10px; min-width:0; }
+  .avatar { width:34px; height:34px; border-radius:50%; display:grid; place-items:center; font-weight:700; background:linear-gradient(135deg, var(--acc), var(--acc2)); flex:none; }
+  .uname { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px; }
+  .scroll { flex:1; overflow:auto; min-height:0; }
+  section { padding:12px 16px; border-bottom:1px solid var(--line); }
+  h3 { margin:0 0 8px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); display:flex; justify-content:space-between; }
+  .row { display:flex; gap:6px; margin-bottom:6px; }
+  .row > * { flex:1; min-width:0; }
+  .row > input, .row > select { width:0; }
+  .row > .sm { flex:0 0 auto; }
+  .tabs { display:flex; background:var(--panel2); border:1px solid var(--line); border-radius:9px; padding:3px; margin-bottom:10px; }
+  .tabs button { flex:1; border:0; background:transparent; padding:7px; border-radius:7px; color:var(--dim); }
+  .tabs button.on { background:var(--panel); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.3); }
+  .coord { font:12px Consolas, monospace; color:var(--dim); }
+  #status { font-size:13px; color:var(--dim); min-height:20px; margin-top:4px; }
+  #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
+  .quota { font-size:12px; color:var(--dim); margin-top:6px; }
+  .quota .bar { height:5px; background:var(--panel2); border-radius:9px; margin-top:4px; overflow:hidden; }
+  .quota .bar i { display:block; height:100%; background:linear-gradient(90deg, var(--acc), var(--acc2)); }
+  .upsell { margin-top:8px; padding:10px; border-radius:10px; background:linear-gradient(135deg, rgba(245,185,66,.12), rgba(240,138,36,.08)); border:1px solid rgba(245,185,66,.3); font-size:13px; }
+  .upsell button { margin-top:8px; width:100%; }
+  .locked { position:relative; }
+  .locked::after { content:"🔒 Pro"; position:absolute; inset:0; display:grid; place-items:center; background:rgba(15,17,22,.72); border-radius:8px; font-weight:700; color:var(--gold); }
+  #favs { list-style:none; margin:0; padding:0; }
+  #favs li { display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:7px; cursor:pointer; color:var(--dim); }
+  #favs li:hover { background:var(--panel2); color:var(--text); }
+  #favs li .x { opacity:.5; padding:0 4px; } #favs li .x:hover { opacity:1; color:var(--bad); }
+  details summary { cursor:pointer; color:var(--dim); font-size:12px; padding:10px 16px; }
+  #log { margin:0; padding:0 16px 12px; font:11px/1.35 Consolas, monospace; color:var(--dim); max-height:180px; overflow:auto; white-space:pre-wrap; }
+  #mapwrap { flex:1; position:relative; }
+  #map { position:absolute; inset:0; background:#dfe3ea; }
+  .live { position:absolute; z-index:500; top:14px; right:14px; background:rgba(23,26,33,.92); border:1px solid var(--line); border-radius:10px; padding:8px 12px; font-size:13px; display:flex; gap:8px; align-items:center; backdrop-filter:blur(6px); }
+  .dot { width:9px; height:9px; border-radius:50%; background:#555; }
+  .dot.on { background:var(--ok); box-shadow:0 0 8px var(--ok); }
+
+  /* --- pencereler --- */
+  .modal { position:fixed; inset:0; z-index:1000; background:rgba(5,6,10,.6); display:grid; place-items:center; backdrop-filter:blur(3px); }
+  .box { width:min(720px, 92vw); max-height:86vh; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; }
+  .box h2 { margin:0 0 6px; }
+  .box .close { float:right; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:10px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:500; font-size:12px; }
+  .plans { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:16px 0; }
+  .plan { border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .plan.best { border-color:var(--gold); background:rgba(245,185,66,.05); }
+  .plan ul { margin:8px 0 0; padding-left:18px; color:var(--dim); }
+  code { font-family:Consolas, monospace; background:var(--panel2); padding:2px 6px; border-radius:5px; }
+  a.help { color:var(--acc); font-size:12px; cursor:pointer; }
+  .steps { margin:12px 0 0; padding-left:20px; }
+  .steps li { margin-bottom:10px; }
+  .steps b { color:var(--text); }
+  .note { margin-top:12px; padding:10px 12px; border-radius:10px; background:var(--panel2); color:var(--dim); font-size:13px; }
+</style>
+</head>
+<body>
+
+<!-- ================= GIRIS / KAYIT ================= -->
+<div id="auth" hidden>
+  <div class="hero">
+    <div class="logo"><div class="pin">📍</div>iPhone Konum</div>
+    <div>
+      <h1>Konumun,<br>tek tıkla istediğin yerde.</h1>
+      <p>iPhone'unu USB ile bağla, haritada bir noktaya tıkla. Telefonun GPS'i oraya ışınlansın ya da çizdiğin rotada yürüsün.</p>
+    </div>
+    <div class="features">
+      <div class="feature"><b>⚡ Işınlan</b><span>Dünyanın her yerine tek tıkla</span></div>
+      <div class="feature"><b>🧭 Rota</b><span>Yürüme, bisiklet, araba hızında</span></div>
+      <div class="feature"><b>⭐ Favoriler</b><span>Hesabına kayıtlı yerler</span></div>
+      <div class="feature"><b>🔒 Güvenli</b><span>Hesaplar bu bilgisayarda, şifreler şifrelenmiş</span></div>
+    </div>
+    <div class="pulse"></div>
+  </div>
+  <div class="formwrap">
+    <div class="card">
+      <form id="loginForm">
+        <h2>Tekrar hoş geldin</h2>
+        <p class="sub">Hesabına giriş yap.</p>
+        <div class="field"><label>E-posta</label><input name="email" type="email" autocomplete="username" required></div>
+        <div class="field"><label>Şifre</label><input name="password" type="password" autocomplete="current-password" required></div>
+        <button class="primary" type="submit">Giriş yap</button>
+        <div class="switch">Hesabın yok mu? <a data-go="register">Ücretsiz kayıt ol</a></div>
+      </form>
+      <form id="registerForm" hidden>
+        <h2>Hesap oluştur</h2>
+        <p class="sub">Ücretsiz planla hemen başla.</p>
+        <div class="field"><label>Ad soyad</label><input name="name" autocomplete="name" required></div>
+        <div class="field"><label>E-posta</label><input name="email" type="email" autocomplete="username" required></div>
+        <div class="field"><label>Şifre (en az 6 karakter)</label><input name="password" type="password" autocomplete="new-password" minlength="6" required></div>
+        <button class="primary" type="submit">Kayıt ol</button>
+        <div class="switch">Zaten hesabın var mı? <a data-go="login">Giriş yap</a></div>
+      </form>
+      <div class="msg" id="authMsg"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= UYGULAMA ================= -->
+<div id="app" hidden>
+  <aside>
+    <div class="topbar">
+      <div class="user"><div class="avatar" id="avatar">?</div>
+        <div><div class="uname" id="uname"></div><span id="planBadge" class="badge free">ÜCRETSİZ</span> <span id="adminBadge" class="badge admin" hidden>YÖNETİCİ</span></div>
+      </div>
+      <div style="display:flex; gap:4px">
+        <button class="ghost sm" id="adminBtn" title="Yönetici paneli" hidden>⚙</button>
+        <button class="ghost sm" id="logout" title="Çıkış yap">⎋</button>
+      </div>
+    </div>
+
+    <div class="scroll">
+      <section>
+        <h3>Telefon</h3>
+        <div class="row"><select id="dev"><option value="">Telefon aranıyor…</option></select><button id="refresh" class="sm" title="Yenile">↻</button></div>
+        <div id="connBox" hidden>
+          <div class="coord" style="margin-bottom:4px">Bağlantı</div>
+          <div class="tabs"><button id="connUsb">🔌 USB</button><button id="connWifi">📶 Wi-Fi</button></div>
+        </div>
+        <div class="row"><button id="prepare">Telefonu hazırla (ilk seferde)</button></div>
+        <div class="row"><button id="wifiBtn">📶 Wi-Fi'yi aç (USB takılıyken bir kez)</button></div>
+        <div class="coord" id="wifiInfo" hidden></div>
+        <div style="margin-top:4px"><a class="help" id="devHelp">❓ Geliştirici Modu nasıl açılır?</a></div>
+      </section>
+
+      <section>
+        <h3>Ara</h3>
+        <div class="row"><input id="q" placeholder="Şehir, adres, yer adı…"><button id="go" class="sm">Ara</button></div>
+      </section>
+
+      <section>
+        <div class="tabs"><button id="tabTp" class="on">⚡ Işınlan</button><button id="tabRt">🧭 Rota</button></div>
+        <div id="tp">
+          <div class="coord" id="target">Haritaya tıkla ya da ara.</div>
+          <div class="row" style="margin-top:8px"><button class="primary" id="teleport" disabled>Işınlan</button><button id="fav" class="sm" title="Favorilere ekle">★</button></div>
+          <label class="coord" id="allBox" hidden style="display:block;margin-top:6px"><input type="checkbox" id="allDev"> Tüm telefonlara uygula</label>
+          <div class="quota" id="quota"></div>
+        </div>
+        <div id="rt" hidden>
+          <div id="rtBody">
+            <div class="coord" id="rinfo">Haritaya tıklayarak durakları ekle.</div>
+            <div class="row" style="margin-top:8px">
+              <select id="speed">
+                <option value="5">🚶 Yürüme · 5 km/sa</option>
+                <option value="10">🏃 Koşu · 10 km/sa</option>
+                <option value="18">🚲 Bisiklet · 18 km/sa</option>
+                <option value="50">🚗 Araba · 50 km/sa</option>
+              </select>
+              <input id="kmh" type="number" min="1" max="300" value="5" style="flex:0 0 66px" title="km/sa">
+            </div>
+            <div class="row"><button class="primary" id="play" disabled>Rotayı başlat</button><button id="undo" class="sm" title="Son durağı sil">↶</button><button id="rclear" class="sm" title="Rotayı temizle">✕</button></div>
+          </div>
+          <div class="upsell" id="rtUpsell" hidden>🧭 Rota modu <b>Pro</b> üyelere özel.<button class="primary" data-pro>Pro'ya geç</button></div>
+        </div>
+        <div class="row" style="margin-top:6px"><button id="clear">Gerçek konuma dön</button></div>
+        <div id="status"></div>
+      </section>
+
+      <section>
+        <h3>Favoriler <span id="favCount"></span></h3>
+        <ul id="favs"></ul>
+      </section>
+
+      <section id="proBox">
+        <div class="upsell">⭐ <b>Pro'ya geç:</b> sınırsız ışınlanma ve rota modu.<button class="primary" data-pro>Pro kodu gir</button></div>
+      </section>
+
+      <details><summary>Teknik günlük</summary><pre id="log"></pre></details>
+    </div>
+  </aside>
+  <div id="mapwrap">
+    <div id="map"></div>
+    <div class="live"><span class="dot" id="liveDot"></span><span id="liveText">Sahte konum kapalı</span></div>
+  </div>
+</div>
+
+<!-- Pro penceresi -->
+<div class="modal" id="proModal" hidden>
+  <div class="box" style="width:min(560px,92vw)">
+    <button class="ghost close" data-close>✕</button>
+    <h2>iPhone Konum Pro</h2>
+    <p style="color:var(--dim);margin:0">Yöneticiden aldığın Pro kodunu gir.</p>
+    <div class="plans">
+      <div class="plan"><b>Ücretsiz</b><ul><li>Günde <span class="freeLimit">5</span> ışınlanma</li><li>Favoriler</li><li>Adres arama</li></ul></div>
+      <div class="plan best"><b>Pro ⭐</b><ul><li>Sınırsız ışınlanma</li><li>Rota modu (yürüme/araba)</li><li>Öncelikli destek</li></ul></div>
+    </div>
+    <div class="row"><input id="code" placeholder="IK-XXXX-XXXX-XXXX"><button class="primary sm" id="redeem">Etkinleştir</button></div>
+    <div class="msg" id="proMsg"></div>
+  </div>
+</div>
+
+<!-- Gelistirici Modu yardimi -->
+<div class="modal" id="devModal" hidden>
+  <div class="box" style="width:min(600px,92vw)">
+    <button class="ghost close" data-close>✕</button>
+    <h2>iPhone'da Geliştirici Modu</h2>
+    <p style="color:var(--dim);margin:0">Konum değiştirmek için bir kez açılması gerekiyor (iOS 16 ve üstü).</p>
+    <ol class="steps">
+      <li>iPhone'u <b>USB ile bilgisayara tak</b>, telefonda <b>"Bu Bilgisayara Güven"</b>e bas ve şifreni gir.</li>
+      <li>Bu uygulamada <b>"Telefonu hazırla"</b>ya bas. Bu, gizli olan Geliştirici Modu ayarını görünür yapar.</li>
+      <li>iPhone'da <b>Ayarlar → Gizlilik ve Güvenlik</b>'e gir, en alta kaydır, <b>Geliştirici Modu</b>'na dokun.</li>
+      <li>Anahtarı aç → <b>Yeniden Başlat</b>'a dokun. Telefon kapanıp açılır.</li>
+      <li>Açılınca kilidi aç, çıkan uyarıda <b>"Aç"</b>a dokun ve şifreni gir.</li>
+      <li>Uygulamada tekrar <b>"Telefonu hazırla"</b>ya bas. "Telefon hazır" yazınca bitti.</li>
+    </ol>
+    <div class="note">Ayarlarda "Geliştirici Modu" görünmüyorsa telefon kabloyla bağlıyken 2. adımı tekrarla ya da Ayarlar'ı kapatıp yeniden aç. Bir kere açınca hep açık kalır.</div>
+  </div>
+</div>
+
+<!-- Yonetici penceresi -->
+<div class="modal" id="adminModal" hidden>
+  <div class="box">
+    <button class="ghost close" data-close>✕</button>
+    <h2>Yönetici paneli</h2>
+    <p style="color:var(--dim);margin:0">Üyeleri yönet, Pro kodu üret.</p>
+    <h3 style="margin-top:18px">Üyeler <span id="userCount"></span></h3>
+    <table><thead><tr><th>Ad</th><th>E-posta</th><th>Plan</th><th>Bugün</th><th></th></tr></thead><tbody id="userRows"></tbody></table>
+    <h3 style="margin-top:22px">Pro kodları <button class="primary sm" id="newCode">+ Yeni kod</button></h3>
+    <table><thead><tr><th>Kod</th><th>Oluşturma</th><th>Durum</th></tr></thead><tbody id="codeRows"></tbody></table>
+  </div>
+</div>
+
+<script src="/static/leaflet.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let me = null, devices = [], target = null, mode = 'tp', route = [], map = null, pollTimer = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body !== undefined ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && me) { me = null; showAuth(); }
+  if (j.user !== undefined && j.user && me) { me = j.user; renderUser(); }
+  return j;
+}
+function msg(el, text, cls) { el.textContent = text || ''; el.className = (el.id === 'status' ? '' : 'msg ') + (cls || ''); }
+
+/* ---------- giris ---------- */
+function showAuth(which = 'login') {
+  $('app').hidden = true; $('auth').hidden = false;
+  $('loginForm').hidden = which !== 'login'; $('registerForm').hidden = which !== 'register';
+  msg($('authMsg'), '');
+  clearInterval(pollTimer);
+}
+document.querySelectorAll('[data-go]').forEach((a) => a.onclick = () => showAuth(a.dataset.go));
+async function submitAuth(e, path) {
+  e.preventDefault();
+  const btn = e.target.querySelector('button'); btn.disabled = true;
+  const r = await api(path, Object.fromEntries(new FormData(e.target)));
+  btn.disabled = false;
+  if (!r.ok) return msg($('authMsg'), r.msg, 'bad');
+  me = r.user; e.target.reset(); showApp();
+}
+$('loginForm').onsubmit = (e) => submitAuth(e, '/api/login');
+$('registerForm').onsubmit = (e) => submitAuth(e, '/api/register');
+$('logout').onclick = async () => { await api('/api/logout', {}); me = null; showAuth(); };
+
+/* ---------- uygulama ---------- */
+function renderUser() {
+  if (!me) return;
+  const pro = me.plan === 'pro';
+  $('uname').textContent = me.name;
+  $('avatar').textContent = me.name.trim()[0].toUpperCase();
+  $('planBadge').className = 'badge ' + (pro ? 'pro' : 'free');
+  $('planBadge').textContent = pro ? 'PRO' : 'ÜCRETSİZ';
+  $('adminBadge').hidden = $('adminBtn').hidden = !me.is_admin;
+  $('proBox').hidden = pro;
+  $('rtBody').classList.toggle('locked', !pro); $('rtUpsell').hidden = pro;
+  document.querySelectorAll('.freeLimit').forEach((x) => x.textContent = me.free_limit);
+  if (pro) $('quota').innerHTML = '⭐ Pro: sınırsız ışınlanma';
+  else {
+    const left = Math.max(0, me.free_limit - me.teleports_today);
+    $('quota').innerHTML = `Bugün kalan ışınlanma: <b>${left}/${me.free_limit}</b><div class="bar"><i style="width:${left / me.free_limit * 100}%"></i></div>`;
+  }
+}
+
+function showApp() {
+  $('auth').hidden = true; $('app').hidden = false;
+  renderUser();
+  if (!map) initMap(); else setTimeout(() => map.invalidateSize(), 50);
+  loadDevices(); loadFavs();
+  clearInterval(pollTimer); pollTimer = setInterval(poll, 1500); poll();
+}
+
+function initMap() {
+  map = L.map('map', { zoomControl: false }).setView([41.0082, 28.9784], 12);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap katkıcıları' }).addTo(map);
+  map.on('click', (e) => {
+    if (mode === 'tp') setTarget(e.latlng);
+    else if (me.plan === 'pro') { route.push({ lat: e.latlng.lat, lng: e.latlng.lng }); drawRoute(); }
+  });
+}
+const targetMarker = L.marker([0, 0]);
+const fakeMarker = L.circleMarker([0, 0], { radius: 10, color: '#fff', weight: 3, fillColor: '#4f8cff', fillOpacity: 1 });
+const routeLine = L.polyline([], { color: '#7b5cff', weight: 5, opacity: .85 });
+const routeDots = L.layerGroup();
+
+const status = (t, c) => msg($('status'), t, c);
+// Bağlantı seçimi (USB / Wi-Fi) her telefon için hatırlanır.
+const connPref = () => JSON.parse(localStorage.getItem('connPref') || '{}');
+function chosenConn(d) {
+  const want = connPref()[d.udid];
+  if (want === 'WiFi' && d.wifi_ready) return 'WiFi';
+  if (want === 'USB' && d.usb) return 'USB';
+  return d.usb ? 'USB' : 'WiFi';
+}
+const device = () => { const d = devices[+$('dev').value]; return d ? { ...d, conn: chosenConn(d) } : {}; };
+const allDevs = () => $('allDev').checked ? devices.map((d) => ({ ...d, conn: chosenConn(d) })) : [device()];
+const fmt = (p) => `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}`;
+
+async function loadDevices() {
+  $('dev').innerHTML = '<option value="">Telefon aranıyor…</option>';
+  const r = await api('/api/devices');
+  devices = r.devices || [];
+  $('dev').innerHTML = devices.length
+    ? devices.map((x, i) => `<option value="${i}">📱 ${esc(x.name)} · iOS ${esc(x.ios || '?')} · ${[x.usb && 'USB', x.wifi_ready && 'Wi-Fi'].filter(Boolean).join(' + ')}</option>`).join('')
+    : '<option value="">Telefon yok: USB ile bağla, "Güven"e bas</option>';
+  if (!devices.length) status('Telefon bulunamadı.', 'bad');
+  $('allBox').hidden = devices.length < 2; if (devices.length < 2) $('allDev').checked = false;
+  renderWifi();
+}
+function renderWifi() {
+  const d = device(), has = !!d.udid;
+  $('connBox').hidden = !has;
+  $('connUsb').disabled = !d.usb; $('connWifi').disabled = !d.wifi_ready;
+  $('connUsb').classList.toggle('on', d.conn === 'USB'); $('connWifi').classList.toggle('on', d.conn === 'WiFi');
+  $('connUsb').title = d.usb ? '' : 'Telefon kabloyla bağlı değil';
+  $('connWifi').title = d.wifi_ready ? '' : 'Önce USB takılıyken "Wi-Fi\'yi aç"a bas';
+  $('wifiBtn').hidden = !d.usb || d.wifi_ready;
+  $('wifiInfo').hidden = !has;
+  $('wifiInfo').textContent = !has ? ''
+    : d.conn === 'WiFi' ? '📶 Kablosuz: telefon ve bilgisayar aynı Wi-Fi ağında olmalı.'
+    : d.wifi_ready ? '🔌 Kabloyla bağlı. Kabloyu çıkarmak istersen 📶 Wi-Fi\'yi seç.'
+    : '🔌 Kabloyla bağlı. Kablosuz kullanmak için bir kez "Wi-Fi\'yi aç"a bas.';
+}
+function setConn(c) {
+  const d = device(); if (!d.udid) return;
+  localStorage.setItem('connPref', JSON.stringify({ ...connPref(), [d.udid]: c }));
+  renderWifi();
+  status(c === 'WiFi' ? 'Bağlantı: Wi-Fi. Bir sonraki ışınlanma kablosuz gider.' : 'Bağlantı: USB.', 'ok');
+}
+$('connUsb').onclick = () => setConn('USB');
+$('connWifi').onclick = () => setConn('WiFi');
+$('dev').onchange = renderWifi;
+$('wifiBtn').onclick = async () => {
+  const r = await act($('wifiBtn'), 'Eşleştiriliyor…', () => api('/api/wifi', { device: device() }));
+  if (r && r.ok) loadDevices();
+};
+$('devHelp').onclick = () => open('devModal');
+
+function setTarget(latlng) {
+  target = { lat: latlng.lat, lng: latlng.lng };
+  targetMarker.setLatLng(latlng).addTo(map);
+  $('target').textContent = '🎯 ' + fmt(target);
+  $('teleport').disabled = false;
+}
+function drawRoute() {
+  routeLine.setLatLngs(route).addTo(map); routeDots.addTo(map); routeDots.clearLayers();
+  route.forEach((p, i) => L.circleMarker(p, { radius: 6, color: '#fff', weight: 2, fillColor: i ? '#7b5cff' : '#2fbf71', fillOpacity: 1 }).addTo(routeDots));
+  let m = 0; for (let i = 1; i < route.length; i++) m += map.distance(route[i - 1], route[i]);
+  const kmh = +$('kmh').value || 5, sec = Math.round(m / (kmh / 3.6));
+  $('rinfo').textContent = route.length ? `${route.length} durak · ${(m / 1000).toFixed(2)} km · ~${Math.floor(sec / 60)} dk ${sec % 60} sn` : 'Haritaya tıklayarak durakları ekle.';
+  $('play').disabled = route.length < 2;
+}
+function setMode(m) {
+  mode = m;
+  $('tabTp').classList.toggle('on', m === 'tp'); $('tabRt').classList.toggle('on', m === 'rt');
+  $('tp').hidden = m !== 'tp'; $('rt').hidden = m !== 'rt';
+  if (m === 'rt' && map) drawRoute();
+}
+$('tabTp').onclick = () => setMode('tp');
+$('tabRt').onclick = () => setMode('rt');
+$('speed').onchange = () => { $('kmh').value = $('speed').value; drawRoute(); };
+$('kmh').oninput = drawRoute;
+$('undo').onclick = () => { route.pop(); drawRoute(); };
+$('rclear').onclick = () => { route = []; drawRoute(); };
+
+async function act(btn, label, fn) {
+  if (!device().udid) return status('Önce telefonu bağla ve ↻ ile yenile.', 'bad');
+  const old = btn.textContent; btn.disabled = true; btn.textContent = label;
+  try { const r = await fn(); status(r.msg, r.ok ? 'ok' : 'bad'); return r; }
+  catch (e) { status('Bağlantı hatası: ' + e, 'bad'); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+$('refresh').onclick = loadDevices;
+$('prepare').onclick = () => act($('prepare'), 'Hazırlanıyor… (birkaç dk sürebilir)', () => api('/api/prepare', { device: device() }));
+$('teleport').onclick = async () => {
+  const r = await act($('teleport'), 'Işınlanıyor…', () => api('/api/set', { device: device(), devices: allDevs(), ...target }));
+  if (r && r.ok) fakeMarker.setLatLng(target).addTo(map);
+};
+$('play').onclick = async () => {
+  const r = await act($('play'), 'Başlatılıyor…', () => api('/api/play', { device: device(), points: route, kmh: +$('kmh').value || 5 }));
+  if (r && r.ok) fakeMarker.setLatLng(route[route.length - 1]).addTo(map);
+};
+$('clear').onclick = async () => {
+  const r = await act($('clear'), 'Geri alınıyor…', async () => {
+    const rs = await Promise.all(allDevs().map((d) => api('/api/clear', { device: d })));
+    return rs.length === 1 ? rs[0] : { ok: rs.every((x) => x.ok), msg: `${rs.filter((x) => x.ok).length}/${rs.length} telefon gerçek konuma döndü.` };
+  });
+  if (r && r.ok) fakeMarker.remove();
+};
+
+async function search() {
+  const q = $('q').value.trim(); if (!q) return;
+  status('Aranıyor…');
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q)).then((x) => x.json());
+    if (!r.length) return status('Sonuç yok.', 'bad');
+    const ll = L.latLng(+r[0].lat, +r[0].lon);
+    map.setView(ll, 15);
+    if (mode === 'tp') setTarget(ll);
+    status(r[0].display_name, 'ok');
+  } catch (e) { status('Arama başarısız (internet?)', 'bad'); }
+}
+$('go').onclick = search;
+$('q').onkeydown = (e) => { if (e.key === 'Enter') search(); };
+
+/* ---------- favoriler (hesaba kayıtlı) ---------- */
+let favs = [];
+async function loadFavs() {
+  favs = (await api('/api/favorites')).favorites || [];
+  $('favCount').textContent = favs.length || '';
+  $('favs').innerHTML = favs.map((f) => `<li data-id="${f.id}"><span>📍 ${esc(f.name)}</span><span class="x" data-del="${f.id}">✕</span></li>`).join('')
+    || '<li style="cursor:default">Henüz yok. Bir yer seçip ★ ile ekle.</li>';
+}
+$('fav').onclick = async () => {
+  if (!target) return;
+  const name = prompt('Favori adı:', ''); if (name === null) return;
+  const r = await api('/api/favorites/add', { name, ...target }); status(r.msg, r.ok ? 'ok' : 'bad'); loadFavs();
+};
+$('favs').onclick = async (e) => {
+  if (e.target.dataset.del) { await api('/api/favorites/delete', { id: +e.target.dataset.del }); return loadFavs(); }
+  const li = e.target.closest('li[data-id]'); if (!li) return;
+  const f = favs.find((x) => x.id === +li.dataset.id);
+  setMode('tp'); setTarget(L.latLng(f.lat, f.lng)); map.setView([f.lat, f.lng], 15);
+};
+
+/* ---------- canli durum ---------- */
+async function poll() {
+  const s = await api('/api/state?udid=' + encodeURIComponent(device().udid || '')).catch(() => null); if (!s || !s.log) return;
+  const el = $('log'), atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 10;
+  el.textContent = s.log.join('\n'); if (atBottom) el.scrollTop = el.scrollHeight;
+  const on = s.running || (s.mode === 'sabit' && s.lat !== null);
+  $('liveDot').classList.toggle('on', on && !s.reconnecting);
+  const via = s.conn === 'WiFi' ? ' · 📶 Wi-Fi' : (s.conn ? ' · 🔌 USB' : '');
+  $('liveText').textContent = !on ? 'Sahte konum kapalı'
+    : s.mode === 'rota' ? '🧭 Rota oynatılıyor'
+    : s.reconnecting ? '⏳ Bağlantı koptu, yeniden bağlanılıyor…'
+    : `📍 ${s.lat.toFixed(4)}, ${s.lng.toFixed(4)} · kalıcı${via}`;
+  if (s.active > 1) $('liveText').textContent += ` · ${s.active} telefon aktif`;
+}
+
+/* ---------- Pro ---------- */
+const open = (id) => $(id).hidden = false;
+document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => b.closest('.modal').hidden = true);
+document.querySelectorAll('.modal').forEach((m) => m.onclick = (e) => { if (e.target === m) m.hidden = true; });
+document.addEventListener('click', (e) => { if (e.target.closest('[data-pro]')) { msg($('proMsg'), ''); open('proModal'); } });
+$('redeem').onclick = async () => {
+  const r = await api('/api/redeem', { code: $('code').value });
+  msg($('proMsg'), r.msg, r.ok ? 'ok' : 'bad');
+  if (r.ok) { $('code').value = ''; setTimeout(() => $('proModal').hidden = true, 1200); }
+};
+
+/* ---------- yonetici ---------- */
+async function loadAdmin() {
+  const r = await api('/api/admin/users');
+  $('userCount').textContent = r.users.length;
+  $('userRows').innerHTML = r.users.map((u) => `<tr>
+    <td>${esc(u.name)} ${u.is_admin ? '<span class="badge admin">YÖNETİCİ</span>' : ''}</td><td>${esc(u.email)}</td>
+    <td><select data-plan="${u.id}"><option value="free" ${u.plan === 'free' ? 'selected' : ''}>Ücretsiz</option><option value="pro" ${u.plan === 'pro' ? 'selected' : ''}>Pro</option></select></td>
+    <td>${u.teleports_today} ışınlanma</td>
+    <td>${u.id === me.id ? '' : `<button class="ghost danger sm" data-deluser="${u.id}">Sil</button>`}</td></tr>`).join('');
+  $('codeRows').innerHTML = r.codes.map((c) => `<tr><td><code>${esc(c.code)}</code></td>
+    <td>${new Date(c.created_at * 1000).toLocaleString('tr-TR')}</td>
+    <td>${c.used_at ? '✅ ' + esc(c.used_by || 'silinmiş hesap') : '<span style="color:var(--ok)">Kullanılabilir</span>'}</td></tr>`).join('')
+    || '<tr><td colspan="3" style="color:var(--dim)">Henüz kod yok.</td></tr>';
+}
+$('adminBtn').onclick = () => { open('adminModal'); loadAdmin(); };
+$('newCode').onclick = async () => { await api('/api/admin/code', {}); loadAdmin(); };
+$('userRows').onchange = async (e) => { if (e.target.dataset.plan) { await api('/api/admin/plan', { id: +e.target.dataset.plan, plan: e.target.value }); loadAdmin(); } };
+$('userRows').onclick = async (e) => {
+  const id = e.target.dataset.deluser; if (!id) return;
+  if (confirm('Bu kullanıcı silinsin mi? Geri alınamaz.')) { await api('/api/admin/delete', { id: +id }); loadAdmin(); }
+};
+
+/* ---------- baslangic ---------- */
+(async () => { const r = await api('/api/me'); me = r.user; me ? showApp() : showAuth(); })();
+</script>
+</body>
+</html>
